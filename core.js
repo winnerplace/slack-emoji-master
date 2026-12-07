@@ -9,6 +9,44 @@ export function nfc(text) {
   return String(text ?? '').normalize('NFC')
 }
 
+const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.intranet', '.corp', '.home.arpa']
+
+function privateIpv4(host) {
+  const parts = host.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null
+  const [a, b] = parts
+  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+}
+
+function privateIpv6(host) {
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!bare.includes(':')) return null
+  if (bare === '::' || bare === '::1') return true
+  const mapped = bare.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
+  if (mapped) return privateIpv4(mapped[1]) !== false
+  if (/^::ffff:/.test(bare)) return true
+  return /^f[cd]/.test(bare) || /^fe[89ab]/.test(bare)
+}
+
+export function publicImageUrl(src) {
+  let url
+  try {
+    url = new URL(src)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+  if (url.username || url.password) return null
+  const host = url.hostname.toLowerCase()
+  if (host === 'localhost' || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return null
+  const v4 = privateIpv4(host)
+  if (v4 !== null) return v4 ? null : url.href
+  const v6 = privateIpv6(host)
+  if (v6 !== null) return v6 ? null : url.href
+  if (!host.includes('.')) return null
+  return url.href
+}
+
 export function isImageFile(file) {
   return file.type.startsWith('image/') || /\.(png|gif|jpe?g|webp|avif|bmp|svg)$/i.test(file.name)
 }

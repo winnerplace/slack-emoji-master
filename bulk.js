@@ -8,6 +8,7 @@ import {
   indexExisting,
   isImageFile,
   nameProblem,
+  publicImageUrl,
   slackErrorText,
   workspaceOf,
 } from './core.js'
@@ -508,9 +509,16 @@ function hostOf(url) {
 }
 
 async function fetchImage(src) {
-  const res = await fetch(src, { credentials: 'include' })
+  const url = publicImageUrl(src)
+  if (!url) throw new Error('내 기기, 사내망, http(s)가 아닌 주소의 이미지는 가져오지 않습니다')
+  const res = await fetch(url, { credentials: 'omit', redirect: 'error' })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.blob()
+}
+
+async function blobOf(payload) {
+  if (typeof payload.dataUrl === 'string' && payload.dataUrl.startsWith('data:')) return (await fetch(payload.dataUrl)).blob()
+  return fetchImage(payload.src)
 }
 
 function focusSelf() {
@@ -540,7 +548,7 @@ async function takePending(id) {
   const name = emojiNameFromUrl(payload.src)
   let blob
   try {
-    blob = payload.dataUrl ? await (await fetch(payload.dataUrl)).blob() : await fetchImage(payload.src)
+    blob = await blobOf(payload)
   } catch (error) {
     $('notice').textContent = `이미지를 가져오지 못했습니다(${error.message}): ${payload.src.slice(0, 120)}`
     return

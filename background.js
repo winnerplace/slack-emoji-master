@@ -11,7 +11,7 @@ chrome.action.onClicked.addListener(() => {
   void chrome.tabs.create({ url: chrome.runtime.getURL(PAGE) })
 })
 
-async function readBlobInPage(tab, info) {
+async function readInPage(tab, info) {
   if (!tab?.id) return null
   try {
     const [result] = await chrome.scripting.executeScript({
@@ -44,7 +44,7 @@ async function handOff(id) {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== MENU_ID || !info.srcUrl) return
-  const dataUrl = info.srcUrl.startsWith('blob:') ? await readBlobInPage(tab, info) : null
+  const dataUrl = await readInPage(tab, info)
   const id = crypto.randomUUID()
   await chrome.storage.session.set({ [`pending:${id}`]: { src: info.srcUrl, dataUrl, pageUrl: info.pageUrl ?? '' } })
   if (await handOff(id)) return

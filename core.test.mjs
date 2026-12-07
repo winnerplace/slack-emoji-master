@@ -77,3 +77,38 @@ test('이미지 주소에서 이름을 얻지 못하는 경우 emoji를 쓴다',
   assert.equal(emojiNameFromUrl('data:image/png;base64,AAAA'), 'emoji')
   assert.equal(emojiNameFromUrl('blob:https://x.com/1234'), 'emoji')
 })
+
+test('공개 http(s) 이미지 주소인 경우 그대로 허용한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  assert.equal(publicImageUrl('https://cdn.example.com/a.gif'), 'https://cdn.example.com/a.gif')
+  assert.equal(publicImageUrl('http://8.8.8.8/a.png'), 'http://8.8.8.8/a.png')
+})
+
+test('내 기기, 사설망, 사내 이름 주소인 경우 null을 반환한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  for (const src of [
+    'http://localhost:8080/a.png',
+    'http://127.0.0.1/a.png',
+    'http://2130706433/a.png',
+    'http://10.1.2.3/a.png',
+    'http://172.20.0.1/a.png',
+    'http://192.168.0.10/a.png',
+    'http://169.254.169.254/latest/meta-data',
+    'http://[::1]/a.png',
+    'http://[fd00::1]/a.png',
+    'http://[::ffff:10.0.0.1]/a.png',
+    'http://intranet/a.png',
+    'http://wiki.corp/a.png',
+    'http://printer.local/a.png',
+  ]) {
+    assert.equal(publicImageUrl(src), null, src)
+  }
+})
+
+test('http(s)가 아니거나 계정이 붙은 주소인 경우 null을 반환한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  assert.equal(publicImageUrl('file:///etc/passwd'), null)
+  assert.equal(publicImageUrl('chrome://settings'), null)
+  assert.equal(publicImageUrl('https://user:pw@example.com/a.png'), null)
+  assert.equal(publicImageUrl('not a url'), null)
+})
