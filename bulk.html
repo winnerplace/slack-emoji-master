@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slack 이모지 일괄 등록</title>
+    <link rel="stylesheet" href="bulk.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Slack 이모지 일괄 등록</h1>
+        <p class="lead">이름은 파일명에서 확장자를 뗀 값이고, 한글은 NFC로 맞춰 등록합니다.</p>
+      </header>
+
+      <section class="card">
+        <label for="workspace">워크스페이스</label>
+        <div class="row">
+          <input id="workspace" type="text" placeholder="Slack 워크스페이스 명칭" autocomplete="off" spellcheck="false" />
+          <span class="suffix">.slack.com</span>
+          <button id="connect" type="button" class="primary">연결</button>
+        </div>
+        <p id="connection" class="connection"></p>
+        <button id="login" type="button" hidden>Slack 로그인 열기</button>
+      </section>
+
+      <section id="drop" class="card drop">
+        <p>이미지 파일이나 폴더를 여기에 놓으십시오</p>
+        <div class="row center">
+          <label class="pick">파일 선택<input id="files" type="file" accept="image/png,image/gif,image/jpeg,image/webp" multiple hidden /></label>
+          <label class="pick">폴더 선택<input id="folder" type="file" webkitdirectory multiple hidden /></label>
+        </div>
+        <p id="notice" class="notice"></p>
+      </section>
+
+      <section class="card">
+        <div class="list-head">
+          <p id="summary" class="summary"></p>
+          <div class="row">
+            <button id="clear" type="button">목록 비우기</button>
+            <button id="start" type="button" class="primary">등록</button>
+          </div>
+        </div>
+        <ul id="items" class="items"></ul>
+      </section>
+    </main>
+    <script type="module" src="bulk.js"></script>
+  </body>
+</html>
