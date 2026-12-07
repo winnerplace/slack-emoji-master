@@ -112,3 +112,30 @@ test('http(s)가 아니거나 계정이 붙은 주소인 경우 null을 반환�
   assert.equal(publicImageUrl('https://user:pw@example.com/a.png'), null)
   assert.equal(publicImageUrl('not a url'), null)
 })
+
+test('끝에 점을 붙인 내부 주소인 경우 null을 반환한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  for (const src of ['http://localhost./a.png', 'http://printer.local./a.png', 'http://intranet./a.png']) assert.equal(publicImageUrl(src), null, src)
+})
+
+test('IPv4를 품거나 전역 대역이 아닌 IPv6 주소인 경우 null을 반환한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  for (const src of [
+    'http://[::a00:1]/a.png',
+    'http://[::ffff:7f00:1]/a.png',
+    'http://[64:ff9b::a00:1]/a.png',
+    'http://[2002:a00:1::]/a.png',
+    'http://[2001:0:4136:e378::1]/a.png',
+    'http://[2001:db8::1]/a.png',
+    'http://[fec0::1]/a.png',
+    'http://[fe80::1]/a.png',
+    'http://[ff02::1]/a.png',
+  ]) {
+    assert.equal(publicImageUrl(src), null, src)
+  }
+})
+
+test('전역 IPv6 주소인 경우 허용한다', async () => {
+  const { publicImageUrl } = await import('./core.js')
+  assert.equal(publicImageUrl('http://[2606:4700:4700::1111]/a.png'), 'http://[2606:4700:4700::1111]/a.png')
+})

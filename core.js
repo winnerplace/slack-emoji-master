@@ -14,18 +14,50 @@ const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.intranet'
 function privateIpv4(host) {
   const parts = host.split('.').map(Number)
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null
-  const [a, b] = parts
-  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+  const [a, b, c] = parts
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19))
+  )
+}
+
+function hextetsOf(bare) {
+  const halves = bare.split('::')
+  if (halves.length > 2) return null
+  const side = (text) => (text === '' ? [] : text.split(':'))
+  const head = side(halves[0])
+  const tail = halves.length === 2 ? side(halves[1]) : []
+  const last = tail.length > 0 ? tail : head
+  if (last.length > 0 && last[last.length - 1].includes('.')) {
+    const v4 = last.pop().split('.').map(Number)
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null
+    last.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16))
+  }
+  const missing = 8 - head.length - tail.length
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null
+  const all = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...tail]
+  const values = all.map((part) => (/^[0-9a-f]{1,4}$/.test(part) ? Number.parseInt(part, 16) : NaN))
+  return values.some(Number.isNaN) ? null : values
 }
 
 function privateIpv6(host) {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
   if (!bare.includes(':')) return null
-  if (bare === '::' || bare === '::1') return true
-  const mapped = bare.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-  if (mapped) return privateIpv4(mapped[1]) !== false
-  if (/^::ffff:/.test(bare)) return true
-  return /^f[cd]/.test(bare) || /^fe[89ab]/.test(bare)
+  const h = hextetsOf(bare.split('%')[0])
+  if (!h) return true
+  if ((h[0] & 0xe000) !== 0x2000) return true
+  if (h[0] === 0x2002) return true
+  if (h[0] === 0x2001 && h[1] < 0x0200) return true
+  if (h[0] === 0x2001 && h[1] === 0x0db8) return true
+  return false
 }
 
 export function publicImageUrl(src) {
@@ -37,8 +69,8 @@ export function publicImageUrl(src) {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
   if (url.username || url.password) return null
-  const host = url.hostname.toLowerCase()
-  if (host === 'localhost' || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return null
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '')
+  if (host === '' || host === 'localhost' || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return null
   const v4 = privateIpv4(host)
   if (v4 !== null) return v4 ? null : url.href
   const v6 = privateIpv6(host)
