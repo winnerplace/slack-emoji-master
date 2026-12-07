@@ -1,16 +1,17 @@
 import {
-  IMAGE_TYPES,
-  MAX_IMAGE_BYTES,
   batchDuplicates,
   cleanName,
   conflictOf,
   deniedError,
+  emojiNameFromUrl,
   emojiNameOf,
   indexExisting,
+  isImageFile,
   nameProblem,
   slackErrorText,
   workspaceOf,
 } from './core.js'
+import { ConvertError, describeImage, fitToSpec } from './convert.js'
 import { SlackApiError, SlackLoginError, openSession } from './slack.js'
 
 const STEP_GAP_MS = 1200
@@ -103,34 +104,60 @@ async function refreshEmoji() {
   state.index = indexExisting(state.emoji)
 }
 
-function addFiles(fileList) {
+async function addFiles(fileList, options = {}) {
   const files = [...fileList]
-  const images = files.filter((file) => IMAGE_TYPES.includes(file.type))
-  for (const file of images) {
-    state.items.push({
+  const images = options.force ? files : files.filter(isImageFile)
+  const added = images.map((file) => {
+    const item = {
       id: state.nextId++,
       file,
       preview: URL.createObjectURL(file),
-      name: emojiNameOf(file.name),
+      name: options.name ?? emojiNameOf(file.name),
+      source: options.source ?? '',
+      convertNote: '',
+      unusable: false,
       decision: null,
       conflict: null,
       info: null,
-      status: 'pending',
+      status: 'converting',
       message: '',
       problem: null,
       deleteDenied: false,
-    })
-  }
+    }
+    state.items.push(item)
+    return item
+  })
   const skipped = files.length - images.length
-  $('notice').textContent = skipped > 0 ? `이미지가 아닌 파일 ${skipped}개는 제외했습니다(PNG, GIF, JPG, WEBP만 받습니다)` : ''
+  $('notice').textContent = skipped > 0 ? `이미지가 아닌 파일 ${skipped}개는 제외했습니다` : ''
+  render()
+  for (const item of added) await prepare(item)
   evaluateAll()
+  return added
+}
+
+async function prepare(item) {
+  try {
+    const result = await fitToSpec(item.file, item.name || 'emoji')
+    if (result.changed) {
+      URL.revokeObjectURL(item.preview)
+      item.file = result.file
+      item.preview = URL.createObjectURL(result.file)
+      item.convertNote = `규격에 맞게 변환했습니다(${result.reasons.join(', ')}): ${describeImage(result.before)} → ${describeImage(result.after)}`
+    }
+    item.status = 'pending'
+  } catch (error) {
+    item.status = 'failed'
+    item.unusable = true
+    item.message = error instanceof ConvertError ? error.message : '이미지를 읽지 못했습니다'
+  }
+  render()
 }
 
 function evaluateAll() {
-  const open = state.items.filter((item) => !['done', 'skipped'].includes(item.status))
+  const open = state.items.filter((item) => !['done', 'skipped'].includes(item.status) && !item.unusable)
   const duplicated = batchDuplicates(open.map((item) => item.name))
   open.forEach((item, i) => {
-    if (item.status === 'uploading') return
+    if (item.status === 'uploading' || item.status === 'converting') return
     item.problem = nameProblem(item.name)
     if (item.problem) {
       item.status = 'invalid'
@@ -177,6 +204,7 @@ function canReplace(item) {
 }
 
 const STATUS_LABEL = {
+  converting: '변환 중',
   pending: '연결 대기',
   ready: '등록 대기',
   conflict: '이름 중복',
@@ -277,8 +305,7 @@ function conflictPanel(item) {
 }
 
 function row(item) {
-  const sizeNote = item.file.size > MAX_IMAGE_BYTES ? h('span', { className: 'warn' }, `${Math.round(item.file.size / 1024)}KB, 128KB를 넘어 Slack이 크기를 줄입니다`) : null
-  const locked = item.status === 'uploading' || item.status === 'done'
+  const locked = item.status === 'uploading' || item.status === 'done' || item.status === 'converting' || item.unusable
   const input = h('input', {
     type: 'text',
     value: item.name,
@@ -324,7 +351,8 @@ function row(item) {
     item.problem ? h('p', { className: 'error' }, item.problem) : null,
     item.status === 'duplicate' ? h('p', { className: 'error' }, '같은 이름의 파일이 목록에 또 있습니다. 하나의 이름을 변경하십시오.') : null,
     item.message ? h('p', { className: item.status === 'failed' ? 'error' : 'note' }, item.message) : null,
-    sizeNote,
+    item.source ? h('p', { className: 'note' }, `가져온 곳: ${item.source}`) : null,
+    item.convertNote ? h('p', { className: 'note' }, item.convertNote) : null,
     conflictPanel(item),
   )
 }
@@ -471,8 +499,81 @@ async function droppedFiles(transfer) {
   return files
 }
 
-function init() {
-  void loadWorkspace()
+function hostOf(url) {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
+}
+
+async function fetchImage(src) {
+  const res = await fetch(src, { credentials: 'include' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.blob()
+}
+
+function focusSelf() {
+  try {
+    chrome.tabs.getCurrent((tab) => {
+      if (!tab?.id) return
+      void chrome.tabs.update(tab.id, { active: true })
+      if (tab.windowId) void chrome.windows.update(tab.windowId, { focused: true })
+    })
+  } catch {
+    return
+  }
+}
+
+async function takePending(id) {
+  const key = `pending:${id}`
+  let payload
+  try {
+    payload = (await chrome.storage.session.get(key))[key]
+    await chrome.storage.session.remove(key)
+  } catch {
+    return
+  }
+  if (!payload) return
+  focusSelf()
+  if (!state.session && workspaceOf($('workspace').value)) await connect()
+  const name = emojiNameFromUrl(payload.src)
+  let blob
+  try {
+    blob = payload.dataUrl ? await (await fetch(payload.dataUrl)).blob() : await fetchImage(payload.src)
+  } catch (error) {
+    $('notice').textContent = `이미지를 가져오지 못했습니다(${error.message}): ${payload.src.slice(0, 120)}`
+    return
+  }
+  const [item] = await addFiles([new File([blob], name, { type: blob.type })], {
+    name,
+    source: hostOf(payload.pageUrl) || hostOf(payload.src),
+    force: true,
+  })
+  const input = item && document.querySelector(`[data-name-input="${item.id}"]`)
+  if (input && !input.disabled) {
+    input.scrollIntoView({ block: 'center' })
+    input.focus()
+    input.select()
+  }
+}
+
+function listenPending() {
+  try {
+    chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+      if (message?.type !== 'pending') return false
+      void takePending(message.id)
+      reply({ ok: true })
+      return false
+    })
+  } catch {
+    return
+  }
+}
+
+async function init() {
+  await loadWorkspace()
+  listenPending()
   $('connect').addEventListener('click', () => void connect())
   $('workspace').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void connect()
@@ -494,6 +595,13 @@ function init() {
   })
   bindDrop()
   render()
+  const pending = new URLSearchParams(location.search).get('pending')
+  if (pending) {
+    history.replaceState(null, '', location.pathname)
+    await takePending(pending)
+  } else if (workspaceOf($('workspace').value)) {
+    await connect()
+  }
 }
 
-init()
+void init()

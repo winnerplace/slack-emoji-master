@@ -60,3 +60,20 @@ test('워크스페이스 입력이 주소인 경우 하위 도메인만 꺼낸�
   assert.equal(workspaceOf('MyTeam'), 'myteam')
   assert.equal(workspaceOf('bad name'), null)
 })
+
+test('파일명에 허용하지 않는 글자가 있는 경우 하이픈으로 바꾼다', async () => {
+  const { emojiNameOf } = await import('./core.js')
+  assert.equal(emojiNameOf('cat.party (1).gif'), 'cat-party-1')
+})
+
+test('이미지 주소인 경우 마지막 경로를 디코드해 이름으로 쓴다', async () => {
+  const { emojiNameFromUrl } = await import('./core.js')
+  assert.equal(emojiNameFromUrl('https://cdn.example.com/e/%EB%A3%A8%EB%82%98-%EC%B6%95%ED%95%98.gif?v=2'), '루나-축하')
+  assert.equal(emojiNameFromUrl('https://cdn.example.com/a/Blob%20Cat.PNG'), 'blob-cat')
+})
+
+test('이미지 주소에서 이름을 얻지 못하는 경우 emoji를 쓴다', async () => {
+  const { emojiNameFromUrl } = await import('./core.js')
+  assert.equal(emojiNameFromUrl('data:image/png;base64,AAAA'), 'emoji')
+  assert.equal(emojiNameFromUrl('blob:https://x.com/1234'), 'emoji')
+})

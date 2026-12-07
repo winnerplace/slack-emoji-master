@@ -1,19 +1,49 @@
 export const MAX_IMAGE_BYTES = 128 * 1024
-export const IMAGE_TYPES = ['image/png', 'image/gif', 'image/jpeg', 'image/webp']
+export const MAX_IMAGE_SIDE = 128
+export const SLACK_TYPES = ['image/png', 'image/gif', 'image/jpeg']
 
 const ALLOWED = /^[\p{L}\p{M}\p{N}_\-+']+$/u
+const DISALLOWED = /[^\p{L}\p{M}\p{N}_\-+']+/gu
 
 export function nfc(text) {
   return String(text ?? '').normalize('NFC')
 }
 
-export function emojiNameOf(fileName) {
-  const base = nfc(fileName).replace(/\.[^.]+$/, '')
-  return base
+export function isImageFile(file) {
+  return file.type.startsWith('image/') || /\.(png|gif|jpe?g|webp|avif|bmp|svg)$/i.test(file.name)
+}
+
+function slug(text) {
+  return nfc(text)
     .trim()
     .toLowerCase()
     .replace(/:/g, '')
     .replace(/\s+/g, '-')
+    .replace(DISALLOWED, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+export function emojiNameOf(fileName) {
+  return slug(nfc(fileName).replace(/\.[^.]+$/, ''))
+}
+
+export function emojiNameFromUrl(src) {
+  let last = ''
+  try {
+    const url = new URL(src)
+    if (url.protocol === 'http:' || url.protocol === 'https:') last = url.pathname.split('/').filter(Boolean).pop() ?? ''
+  } catch {
+    last = ''
+  }
+  let decoded = last
+  try {
+    decoded = decodeURIComponent(last)
+  } catch {
+    decoded = last
+  }
+  const name = emojiNameOf(decoded).slice(0, 40).replace(/-+$/, '')
+  return name || 'emoji'
 }
 
 export function cleanName(input) {

@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Slack 이모지 일괄 등록",
-  "description": "여러 이미지를 Slack 사용자 지정 이모지로 한 번에 등록합니다. 한글 이름은 NFC로 맞춥니다.",
-  "version": "0.1.0",
+  "description": "이미지를 Slack 사용자 지정 이모지로 등록합니다. 웹 이미지를 오른쪽 버튼으로 추가하고, 규격을 넘는 이미지는 128px, 128KB 안으로 변환합니다.",
+  "version": "0.2.0",
   "action": {
     "default_title": "Slack 이모지 일괄 등록",
     "default_icon": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
   },
   "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://*.slack.com/*"]
+  "permissions": ["storage", "contextMenus", "scripting", "activeTab"],
+  "host_permissions": ["<all_urls>"]
 }
