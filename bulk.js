@@ -983,7 +983,20 @@ async function blobOf(payload) {
   return fetchImage(payload.src)
 }
 
+const IN_PANEL = new URLSearchParams(location.search).has('panel')
+const taking = new Set()
+let connecting = null
+
+function ensureConnected() {
+  if (state.session || !workspaceOf($('workspace').value)) return Promise.resolve()
+  connecting ??= connect().finally(() => {
+    connecting = null
+  })
+  return connecting
+}
+
 function focusSelf() {
+  if (IN_PANEL) return
   try {
     chrome.tabs.getCurrent((tab) => {
       if (!tab?.id) return
@@ -996,6 +1009,8 @@ function focusSelf() {
 }
 
 async function takePending(id) {
+  if (taking.has(id)) return
+  taking.add(id)
   const key = `pending:${id}`
   let payload
   try {
@@ -1006,7 +1021,7 @@ async function takePending(id) {
   }
   if (!payload) return
   focusSelf()
-  if (!state.session && workspaceOf($('workspace').value)) await connect()
+  await ensureConnected()
   const name = emojiNameFromUrl(payload.src)
   let blob
   try {
@@ -1029,10 +1044,22 @@ async function takePending(id) {
   }
 }
 
+async function takeAllPending() {
+  let stored
+  try {
+    stored = await chrome.storage.session.get(null)
+  } catch {
+    return
+  }
+  for (const key of Object.keys(stored)) {
+    if (key.startsWith('pending:')) await takePending(key.slice('pending:'.length))
+  }
+}
+
 function listenPending() {
   try {
     chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-      if (message?.type !== 'pending') return false
+      if (message?.type !== 'pending' || Boolean(message.panel) !== IN_PANEL) return false
       void takePending(message.id)
       reply({ ok: true })
       return false
@@ -1090,9 +1117,10 @@ async function init() {
   if (pending) {
     history.replaceState(null, '', location.pathname)
     await takePending(pending)
-  } else if (workspaceOf($('workspace').value)) {
-    await connect()
+    return
   }
+  await ensureConnected()
+  if (IN_PANEL) await takeAllPending()
 }
 
 void init()

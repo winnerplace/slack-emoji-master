@@ -33,9 +33,17 @@ async function readInPage(tab, info) {
   }
 }
 
-async function handOff(id) {
+function openPanel(tab) {
+  if (!chrome.sidePanel?.open || !tab?.windowId) return Promise.resolve(false)
+  return chrome.sidePanel.open({ windowId: tab.windowId }).then(
+    () => true,
+    () => false,
+  )
+}
+
+async function handOff(id, panel) {
   try {
-    const reply = await chrome.runtime.sendMessage({ type: 'pending', id })
+    const reply = await chrome.runtime.sendMessage({ type: 'pending', id, panel })
     return reply?.ok === true
   } catch {
     return false
@@ -44,9 +52,12 @@ async function handOff(id) {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== MENU_ID || !info.srcUrl) return
+  const opening = openPanel(tab)
   const dataUrl = await readInPage(tab, info)
   const id = crypto.randomUUID()
   await chrome.storage.session.set({ [`pending:${id}`]: { src: info.srcUrl, dataUrl, pageUrl: info.pageUrl ?? '' } })
-  if (await handOff(id)) return
+  const panel = await opening
+  if (await handOff(id, panel)) return
+  if (panel) return
   await chrome.tabs.create({ url: chrome.runtime.getURL(`${PAGE}?pending=${id}`) })
 })
