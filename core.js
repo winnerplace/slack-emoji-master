@@ -193,6 +193,13 @@ export function slackErrorText(code) {
   return SLACK_ERRORS[code] ?? `Slack 오류: ${code}`
 }
 
+export function networkErrorText(error, online) {
+  if (online === false) return '인터넷 연결이 끊겨 Slack에 접속하지 못했습니다. 인터넷에 연결한 뒤 다시 시도하십시오.'
+  if (error?.name === 'AbortError') return 'Slack이 응답하지 않아 요청을 중단했습니다. 잠시 뒤 다시 시도하십시오.'
+  if (error?.name === 'TypeError' && /fetch/i.test(error.message)) return 'Slack에 접속하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하십시오.'
+  return null
+}
+
 export function deniedError(code) {
   return code === 'not_authorized' || code === 'no_permission' || code === 'permission_denied'
 }

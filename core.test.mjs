@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { batchDuplicates, cleanName, conflictOf, emojiNameOf, indexExisting, nameProblem, workspaceOf } from './core.js'
+import { batchDuplicates, cleanName, conflictOf, emojiNameOf, indexExisting, nameProblem, networkErrorText, workspaceOf } from './core.js'
 
 const NFD = (text) => text.normalize('NFD')
 
@@ -138,4 +138,21 @@ test('IPv4를 품거나 전역 대역이 아닌 IPv6 주소인 경우 null을 �
 test('전역 IPv6 주소인 경우 허용한다', async () => {
   const { publicImageUrl } = await import('./core.js')
   assert.equal(publicImageUrl('http://[2606:4700:4700::1111]/a.png'), 'http://[2606:4700:4700::1111]/a.png')
+})
+
+test('오프라인인 경우 인터넷 연결이 끊겼다는 안내를 반환한다', () => {
+  assert.match(networkErrorText(new TypeError('Failed to fetch'), false), /인터넷 연결이 끊겨/)
+})
+
+test('온라인에서 fetch가 실패한 경우 인터넷 연결을 확인하라는 안내를 반환한다', () => {
+  assert.match(networkErrorText(new TypeError('Failed to fetch'), true), /인터넷 연결을 확인/)
+})
+
+test('요청 시간이 초과된 경우 요청을 중단했다는 안내를 반환한다', () => {
+  assert.match(networkErrorText(new DOMException('aborted', 'AbortError'), true), /요청을 중단/)
+})
+
+test('네트워크와 무관한 오류인 경우 null을 반환한다', () => {
+  assert.equal(networkErrorText(new TypeError('x is undefined'), true), null)
+  assert.equal(networkErrorText(new Error('HTTP 500'), true), null)
 })

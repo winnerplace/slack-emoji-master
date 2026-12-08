@@ -8,6 +8,7 @@ import {
   indexExisting,
   isImageFile,
   nameProblem,
+  networkErrorText,
   publicImageUrl,
   slackErrorText,
   workspaceOf,
@@ -148,7 +149,7 @@ async function connect() {
       $('login').hidden = false
       $('login').dataset.url = `https://${workspace}.slack.com/`
     } else {
-      setConnection(`연결하지 못했습니다: ${error.message}`, 'error')
+      setConnection(networkErrorText(error, navigator.onLine) ?? `연결하지 못했습니다: ${error.message}`, 'error')
     }
   } finally {
     $('connect').disabled = false
@@ -840,7 +841,10 @@ async function start(only) {
           setConnection(error.message, 'error')
           break
         }
-        item.message = error instanceof SlackApiError ? slackErrorText(error.code) : `등록하지 못했습니다: ${error.message}`
+        item.message =
+          error instanceof SlackApiError
+            ? slackErrorText(error.code)
+            : networkErrorText(error, navigator.onLine) ?? `등록하지 못했습니다: ${error.message}`
       }
       state.progress.finished += 1
       state.progress.current = null
@@ -975,7 +979,8 @@ async function takePending(id) {
   try {
     blob = await blobOf(payload)
   } catch (error) {
-    $('notice').textContent = `이미지를 가져오지 못했습니다(${error.message}): ${payload.src.slice(0, 120)}`
+    const reason = navigator.onLine === false ? '인터넷 연결이 끊겼습니다' : error.message
+    $('notice').textContent = `이미지를 가져오지 못했습니다(${reason}): ${payload.src.slice(0, 120)}`
     return
   }
   const [item] = await addFiles([new File([blob], name, { type: blob.type })], {
