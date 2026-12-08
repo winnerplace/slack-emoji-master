@@ -7,43 +7,113 @@
     <link rel="stylesheet" href="bulk.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Slack 이모지 일괄 등록</h1>
-        <p class="lead">이름은 파일명에서 확장자를 뗀 값이고, 한글은 NFC로 맞춰 등록합니다.</p>
-      </header>
-
-      <section class="card">
-        <label for="workspace">워크스페이스</label>
-        <div class="row">
-          <input id="workspace" type="text" placeholder="Slack 워크스페이스 명칭" autocomplete="off" spellcheck="false" />
-          <span class="suffix">.slack.com</span>
-          <button id="connect" type="button" class="primary">연결</button>
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <div class="brand">
+          <img src="icons/icon-48.png" alt="" width="32" height="32" />
+          <h1>Slack 이모지 일괄 등록</h1>
         </div>
-        <p id="connection" class="connection"></p>
-        <button id="login" type="button" hidden>Slack 로그인 열기</button>
-      </section>
-
-      <section id="drop" class="card drop">
-        <p>이미지 파일이나 폴더를 여기에 놓으십시오</p>
-        <div class="row center">
-          <label class="pick">파일 선택<input id="files" type="file" accept="image/*" multiple hidden /></label>
-          <label class="pick">폴더 선택<input id="folder" type="file" webkitdirectory multiple hidden /></label>
+        <div id="status" class="status" hidden>
+          <div class="status-chip">
+            <span class="dot" aria-hidden="true"></span>
+            <strong id="status-host"></strong>
+            <span id="status-meta" class="sub"></span>
+          </div>
+          <button id="change" type="button">워크스페이스 변경</button>
         </div>
-        <p id="notice" class="notice"></p>
-      </section>
+      </div>
+    </header>
 
-      <section class="card">
-        <div class="list-head">
-          <p id="summary" class="summary"></p>
+    <main class="wrap">
+      <p id="lead" class="lead">이름은 파일명에서 확장자를 뗀 값이고, 한글은 NFC로 맞춰 등록합니다. 규격을 넘는 이미지는 128px, 128KB 이하로 변환합니다.</p>
+
+      <section id="setup" class="card step-card">
+        <span class="step-no" aria-hidden="true">1</span>
+        <div class="step-body">
+          <h2>워크스페이스 연결</h2>
+          <label for="workspace">워크스페이스 주소</label>
           <div class="row">
-            <button id="clear" type="button">목록 비우기</button>
-            <button id="start" type="button" class="primary">등록</button>
+            <div class="field">
+              <input id="workspace" type="text" placeholder="Slack 워크스페이스 명칭" autocomplete="off" spellcheck="false" aria-describedby="connection" />
+              <span class="suffix">.slack.com</span>
+            </div>
+            <button id="connect" type="button" class="primary">연결</button>
+          </div>
+          <div id="connection" class="connection" role="status">
+            <span id="connection-text"></span>
+            <button id="login" type="button" class="outline-danger" hidden>Slack 로그인 열기</button>
           </div>
         </div>
-        <ul id="items" class="items"></ul>
+      </section>
+
+      <section id="drop" class="card step-card drop">
+        <span class="step-no" aria-hidden="true">2</span>
+        <div class="step-body">
+          <h2 class="drop-title">이미지 추가</h2>
+          <div class="drop-zone">
+            <div class="drop-copy">
+              <strong>이미지 파일이나 폴더를 여기에 놓으십시오</strong>
+              <span class="sub">PNG, GIF, JPG는 그대로, WEBP, AVIF, BMP, SVG는 변환해 등록합니다</span>
+            </div>
+            <div class="row">
+              <button id="pick-files" type="button">파일 선택</button>
+              <button id="pick-folder" type="button">폴더 선택</button>
+              <input id="files" type="file" accept="image/*" multiple hidden />
+              <input id="folder" type="file" webkitdirectory multiple hidden />
+            </div>
+          </div>
+          <p class="hint">웹 페이지에서 이미지를 우클릭하고 'Slack 이모지로 추가'를 누르면 이 목록에 바로 담깁니다</p>
+          <p id="notice" class="notice" role="status"></p>
+        </div>
+      </section>
+
+      <section id="step3" class="card step-card muted">
+        <span class="step-no" aria-hidden="true">3</span>
+        <div class="step-body">
+          <h2>이름 확인 후 등록</h2>
+          <p class="sub">기존 이모지와 이름이 겹치면 새 이미지와 나란히 보여 줍니다. 이름 변경, 삭제 후 등록, 건너뛰기 중에서 고르십시오.</p>
+        </div>
+      </section>
+
+      <section id="progress" class="card panel" aria-live="polite" hidden></section>
+      <section id="result" class="card panel" aria-live="polite" hidden></section>
+
+      <section id="list" class="list" hidden>
+        <div id="filters" class="filters" role="group" aria-label="상태별 보기"></div>
+        <div id="groups" class="groups"></div>
       </section>
     </main>
+
+    <footer id="bar" class="bar" hidden>
+      <div class="wrap bar-inner">
+        <div class="bar-copy">
+          <strong id="summary"></strong>
+          <span id="hint" class="sub"></span>
+        </div>
+        <div class="row">
+          <button id="retry-failed" type="button" hidden></button>
+          <button id="sweep" type="button" hidden>완료 항목 목록에서 빼기</button>
+          <button id="clear" type="button">목록 비우기</button>
+          <button id="start" type="button" class="primary">등록</button>
+        </div>
+      </div>
+    </footer>
+
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+      <form method="dialog" class="dialog">
+        <div class="dialog-body">
+          <h2 id="confirm-title"></h2>
+          <p id="confirm-desc" class="sub">삭제한 이모지는 되돌릴 수 없습니다. 아래 이모지를 지우고 새 이미지를 같은 이름으로 등록합니다.</p>
+          <ul id="confirm-list" class="confirm-list"></ul>
+          <p id="confirm-total" class="sub small"></p>
+        </div>
+        <div class="dialog-actions">
+          <button value="cancel" autofocus>취소</button>
+          <button id="confirm-ok" value="ok" class="danger-fill"></button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module" src="bulk.js"></script>
   </body>
 </html>
