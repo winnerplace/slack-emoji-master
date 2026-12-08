@@ -757,6 +757,21 @@ body[data-compact] .drop .hint {
   font-weight: 700;
 }
 
+.convert .crop {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-color: var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.convert .crop[aria-pressed='true'] {
+  background: var(--info-bg);
+  border-color: var(--info);
+  color: var(--info);
+}
+
 .convert strong {
   color: var(--text);
   font-weight: 600;

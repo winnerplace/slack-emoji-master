@@ -169,6 +169,9 @@ async function addFiles(fileList, options = {}) {
     const item = {
       id: state.nextId++,
       file,
+      original: file,
+      shape: null,
+      square: false,
       fileName: options.source ? '' : file.name,
       preview: URL.createObjectURL(file),
       name: options.name ?? emojiNameOf(file.name),
@@ -199,14 +202,15 @@ async function addFiles(fileList, options = {}) {
 
 async function prepare(item) {
   try {
-    const result = await fitToSpec(item.file, item.name || 'emoji')
+    const result = await fitToSpec(item.original, item.name || 'emoji', { square: item.square })
+    item.shape = { width: result.before.width, height: result.before.height }
     item.spec = describeImage(result.after)
-    if (result.changed) {
-      URL.revokeObjectURL(item.preview)
-      item.file = result.file
-      item.preview = URL.createObjectURL(result.file)
-      item.conversion = { before: describeImage(result.before), after: item.spec, reasons: result.reasons }
-    }
+    URL.revokeObjectURL(item.preview)
+    item.file = result.file
+    item.preview = URL.createObjectURL(result.file)
+    item.conversion = result.changed ? { before: describeImage(result.before), after: item.spec, reasons: result.reasons } : null
+    item.unusable = false
+    item.message = ''
     item.status = 'pending'
   } catch (error) {
     item.status = 'failed'
@@ -414,18 +418,47 @@ function metaLine(item, errorId) {
   return text ? h('span', { className: 'meta', title: text }, text) : null
 }
 
-function conversionLine(item) {
-  if (!item.conversion || item.status === 'done') return null
-  const { before, after, reasons } = item.conversion
+async function toggleSquare(item) {
+  if (state.running || item.status === 'converting') return
+  item.square = !item.square
+  item.status = 'converting'
+  render()
+  await prepare(item)
+  evaluateAll()
+}
+
+function squareToggle(item) {
+  const { shape } = item
+  if (!shape || shape.width === shape.height) return null
   return h(
-    'div',
-    { className: 'convert' },
-    h('span', { className: 'tag' }, '자동 변환'),
-    h('span', {}, before),
-    icon('arrow'),
-    h('strong', {}, after),
-    h('span', {}, reasons.join(', ')),
+    'button',
+    {
+      type: 'button',
+      className: 'crop',
+      'data-focus': `square-${item.id}`,
+      'aria-pressed': String(item.square),
+      disabled: state.running,
+      onclick: () => void toggleSquare(item),
+    },
+    item.square ? icon('check') : null,
+    '정사각형으로 자르기',
   )
+}
+
+function conversionLine(item) {
+  if (item.status === 'done' || item.status === 'uploading') return null
+  const toggle = squareToggle(item)
+  if (!item.conversion && !toggle) return null
+  const summary = item.conversion
+    ? [
+        h('span', { className: 'tag' }, '자동 변환'),
+        h('span', {}, item.conversion.before),
+        icon('arrow'),
+        h('strong', {}, item.conversion.after),
+        h('span', {}, item.conversion.reasons.join(', ')),
+      ]
+    : []
+  return h('div', { className: 'convert' }, ...summary, toggle)
 }
 
 function stepLine(item) {

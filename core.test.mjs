@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cropRect } from './convert.js'
 import { batchDuplicates, cleanName, conflictOf, emojiNameOf, indexExisting, nameProblem, networkErrorText, workspaceOf } from './core.js'
 
 const NFD = (text) => text.normalize('NFD')
@@ -155,4 +156,16 @@ test('요청 시간이 초과된 경우 요청을 중단했다는 안내를 반�
 test('네트워크와 무관한 오류인 경우 null을 반환한다', () => {
   assert.equal(networkErrorText(new TypeError('x is undefined'), true), null)
   assert.equal(networkErrorText(new Error('HTTP 500'), true), null)
+})
+
+test('가로로 긴 이미지를 정사각형으로 자르는 경우 가운데를 짧은 변 길이로 자른다', () => {
+  assert.deepEqual(cropRect(720, 404, true), { x: 158, y: 0, width: 404, height: 404 })
+})
+
+test('세로로 긴 이미지를 정사각형으로 자르는 경우 가운데를 짧은 변 길이로 자른다', () => {
+  assert.deepEqual(cropRect(100, 300, true), { x: 0, y: 100, width: 100, height: 100 })
+})
+
+test('자르기를 끈 경우 원본 전체 영역을 반환한다', () => {
+  assert.deepEqual(cropRect(720, 404, false), { x: 0, y: 0, width: 720, height: 404 })
 })
